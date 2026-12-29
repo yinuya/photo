@@ -64,7 +64,7 @@
       const ref = firebase.database().ref(`users/${uid}/photos`).push();
       await ref.set({ image:dataUrl, createdAt:firebase.database.ServerValue.TIMESTAMP, mimeType:"image/jpeg" });
       $("captureStatus").textContent = "Upload complete. Your photo is saved in your private gallery.";
-      $("uploadStatus").textContent = "Saved to your Firebase account.";
+      $("uploadStatus").textContent = "preview photo";
     } catch (e) {
       $("captureStatus").textContent = `Photo/upload error: ${e.message}`;
       $("uploadStatus").textContent = "The photo could not be uploaded. Check Firebase setup and database rules.";
