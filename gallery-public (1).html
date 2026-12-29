@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#171820">
+  <title>Public Selfie Gallery</title>
+  <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #111219;
+      --panel: #22232e;
+      --muted: #b8b7c4;
+      --line: #ffffff20;
+      --accent: #c5b6ff
+    }
+    
+    * {
+      box-sizing: border-box
+    }
+    
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: 24px;
+      background: radial-gradient(circle at 10% 0, #34314a, #171820 48%, #101116);
+      color: #f8f7fb;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif
+    }
+    
+    main {
+      width: min(1100px, 100%);
+      margin: auto
+    }
+    
+    header,
+    .panel {
+      border: 1px solid var(--line);
+      background: #252630ed;
+      box-shadow: 0 20px 70px #0006;
+      border-radius: 24px
+    }
+    
+    header {
+      padding: 25px 28px;
+      margin-bottom: 18px
+    }
+    
+    .eyebrow {
+      font-size: .72rem;
+      font-weight: 800;
+      letter-spacing: .16em;
+      color: var(--accent);
+      margin: 0 0 8px
+    }
+    
+    h1 {
+      font-size: clamp(2rem, 7vw, 3rem);
+      line-height: 1.05;
+      margin: 0
+    }
+    
+    .subtitle {
+      color: var(--muted);
+      line-height: 1.55;
+      margin: 12px 0 0
+    }
+    
+    .notice {
+      margin-top: 18px;
+      padding: 13px 15px;
+      border: 1px solid #e5bd6b55;
+      border-radius: 14px;
+      background: #e5bd6b12;
+      color: #f1dfb7;
+      font-size: .88rem;
+      line-height: 1.5
+    }
+    
+    .panel {
+      padding: 20px 22px
+    }
+    
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap
+    }
+    
+    .status {
+      color: var(--muted);
+      font-size: .9rem;
+      overflow-wrap: anywhere
+    }
+    
+    button {
+      border: 0;
+      border-radius: 12px;
+      padding: 11px 15px;
+      background: var(--accent);
+      color: #171323;
+      font-weight: 750;
+      cursor: pointer
+    }
+    
+    button:disabled {
+      opacity: .55;
+      cursor: wait
+    }
+    
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+      gap: 14px;
+      margin-top: 18px
+    }
+    
+    .photo {
+      overflow: hidden;
+      margin: 0;
+      padding: 9px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: #ffffff09
+    }
+    
+    .photo img {
+      display: block;
+      width: 100%;
+      aspect-ratio: 4/5;
+      object-fit: cover;
+      border-radius: 10px;
+      background: #090a0e
+    }
+    
+    .photo time {
+      display: block;
+      color: var(--muted);
+      font-size: .77rem;
+      padding: 9px 3px 2px
+    }
+    
+    .empty {
+      padding: 35px 12px;
+      text-align: center;
+      color: var(--muted)
+    }
+    
+    footer {
+      text-align: center;
+      color: #9998a6;
+      font-size: .78rem;
+      padding: 20px
+    }
+    
+    @media(max-width:480px) {
+      body {
+        padding: 13px
+      }
+      
+      header {
+        padding: 21px
+      }
+      
+      .panel {
+        padding: 16px
+      }
+      
+      .grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 9px
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">MOUTH EXPRESSION CHALLENGE</p>
+      <h1>Public Gallery</h1>
+      <p class="subtitle">Recently uploaded selfies from the Firebase database.</p>
+      <div class="notice"><strong>Privacy notice:</strong> This page is designed to show photos publicly. Only upload photos when the person pictured has clearly agreed to public sharing. Do not publish private or sensitive photos.</div>
+    </header>
+    <section class="panel">
+      <div class="toolbar">
+        <div>
+          <strong>Recent photos</strong>
+          <div class="status" id="status" role="status" aria-live="polite">Connecting to Firebase…</div>
+        </div>
+        <button id="refresh" type="button">Refresh</button>
+      </div>
+      <div class="grid" id="gallery"></div>
+    </section>
+    <footer>Photos are loaded from the configured Firebase Realtime Database.</footer>
+  </main>
+  <script>
+    (() => {
+      "use strict";
+      
+      // Same Firebase Web App configuration as firebase-config.js in the supplied ZIP.
+      const firebaseConfig = {
+        apiKey: "AIzaSyAK2IXPwWSIuDpsS8pNYyDa3U4s-CYnDQE",
+        authDomain: "photo-965c5.firebaseapp.com",
+        databaseURL: "https://photo-965c5-default-rtdb.firebaseio.com",
+        projectId: "photo-965c5",
+        storageBucket: "photo-965c5.firebasestorage.app",
+        messagingSenderId: "255207641333",
+        appId: "1:255207641333:web:055e7cebe9c5ba41e375bc"
+      };
+      
+      const statusEl = document.getElementById("status");
+      const galleryEl = document.getElementById("gallery");
+      const refreshBtn = document.getElementById("refresh");
+      let database;
+      
+      function showStatus(message) {
+        statusEl.textContent = message;
+      }
+      
+      function formatDate(value) {
+        if (!value) return "Date unavailable";
+        const date = new Date(value);
+        return Number.isNaN(date.getTime()) ? "Date unavailable" : date.toLocaleString();
+      }
+      
+      async function loadPhotos() {
+        refreshBtn.disabled = true;
+        showStatus("Loading public photos…");
+        galleryEl.replaceChildren();
+        
+        try {
+          if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+          database = firebase.database();
+          
+          // The existing app stores photos at users/{uid}/photos/{photoId}.
+          const snapshot = await database.ref("users").once("value");
+          const photos = [];
+          
+          snapshot.forEach(userSnap => {
+            const photoSnap = userSnap.child("photos");
+            photoSnap.forEach(itemSnap => {
+              const item = itemSnap.val() || {};
+              if (typeof item.image === "string" && item.image.startsWith("data:image/")) {
+                photos.push({
+                  image: item.image,
+                  createdAt: Number(item.createdAt) || 0
+                });
+              }
+            });
+          });
+          
+          photos.sort((a, b) => b.createdAt - a.createdAt);
+          const recent = photos.slice(0, 100);
+          
+          if (!recent.length) {
+            showStatus("No public photos found.");
+            galleryEl.innerHTML = '<div class="empty">No photos have been uploaded yet.</div>';
+            return;
+          }
+          
+          showStatus(`${recent.length} recent photo(s) shown${photos.length > 100 ? " · showing newest 100" : ""}.`);
+          const fragment = document.createDocumentFragment();
+          
+          recent.forEach((item, index) => {
+            const card = document.createElement("figure");
+            card.className = "photo";
+            
+            const img = document.createElement("img");
+            img.src = item.image;
+            img.alt = `Public selfie ${index + 1}`;
+            img.loading = "lazy";
+            img.decoding = "async";
+            
+            const time = document.createElement("time");
+            if (item.createdAt) {
+              time.dateTime = new Date(item.createdAt).toISOString();
+            }
+            time.textContent = formatDate(item.createdAt);
+            
+            card.append(img, time);
+            fragment.append(card);
+          });
+          
+          galleryEl.replaceChildren(fragment);
+        } catch (error) {
+          console.error(error);
+          const detail = error && error.message ? error.message : "Unknown Firebase error";
+          showStatus("Could not load photos: " + detail);
+          galleryEl.innerHTML = '<div class="empty">Check the Firebase Realtime Database rules and database URL.</div>';
+        } finally {
+          refreshBtn.disabled = false;
+        }
+      }
+      
+      refreshBtn.addEventListener("click", loadPhotos);
+      window.addEventListener("DOMContentLoaded", loadPhotos);
+    })();
+  </script>
+</body>
+
+</html>
